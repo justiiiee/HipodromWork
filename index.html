@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Hipodrom Work Tracker</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+font-family:Arial;
+background:#f4f4f4;
+margin:0;
+padding:20px;
+}
+
+h1{
+text-align:center;
+}
+
+.card{
+background:white;
+padding:15px;
+border-radius:10px;
+margin-bottom:20px;
+box-shadow:0 3px 8px rgba(0,0,0,0.1);
+}
+
+input,button{
+padding:10px;
+margin:5px 0;
+width:100%;
+border-radius:8px;
+border:1px solid #ccc;
+}
+
+button{
+background:black;
+color:white;
+font-weight:bold;
+}
+
+table{
+width:100%;
+border-collapse:collapse;
+}
+
+th,td{
+padding:10px;
+border-bottom:1px solid #ddd;
+text-align:center;
+}
+
+.progress{
+height:12px;
+background:#ddd;
+border-radius:20px;
+overflow:hidden;
+margin-top:10px;
+}
+
+.bar{
+height:100%;
+background:#27ae60;
+width:0%;
+}
+
+.stats{
+display:flex;
+justify-content:space-between;
+font-size:18px;
+}
+
+.calendar{
+display:grid;
+grid-template-columns:repeat(7,1fr);
+gap:5px;
+}
+
+.day{
+background:white;
+padding:10px;
+border-radius:6px;
+font-size:12px;
+text-align:center;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>Hipodrom Job Tracker</h1>
+
+<div class="card">
+
+<div class="stats">
+<div>Total: <span id="total">0</span>h</div>
+<div>Remaining: <span id="remaining">250</span>h</div>
+</div>
+
+<div class="progress">
+<div id="bar" class="bar"></div>
+</div>
+
+</div>
+
+<div class="card">
+
+<h3>Add Work</h3>
+
+<input type="date" id="date">
+<input type="time" id="start">
+<input type="time" id="end">
+
+<button onclick="addEntry()">Add Work</button>
+
+</div>
+
+<div class="card">
+
+<h3>Salary Calculator</h3>
+
+<input type="number" id="rate" placeholder="Hourly salary (€)">
+<button onclick="calcSalary()">Calculate</button>
+
+<p id="salary"></p>
+
+</div>
+
+<div class="card">
+
+<h3>Work History</h3>
+
+<table>
+
+<thead>
+<tr>
+<th>Date</th>
+<th>Time</th>
+<th>Hours</th>
+<th>Edit</th>
+<th>Delete</th>
+</tr>
+</thead>
+
+<tbody id="list"></tbody>
+
+</table>
+
+</div>
+
+<div class="card">
+
+<h3>Monthly Chart</h3>
+<canvas id="chart"></canvas>
+
+</div>
+
+<div class="card">
+
+<h3>Calendar View</h3>
+<div class="calendar" id="calendar"></div>
+
+</div>
+
+<script>
+
+let target=250
+
+let data=JSON.parse(localStorage.getItem("workData"))||[]
+
+function calcHours(start,end){
+
+let s=new Date(`1970-01-01T${start}`)
+let e=new Date(`1970-01-01T${end}`)
+
+return (e-s)/3600000
+
+}
+
+function addEntry(){
+
+let date=dateInput.value
+let start=startInput.value
+let end=endInput.value
+
+let hours=calcHours(start,end)
+
+data.push({date,start,end,hours})
+
+save()
+
+}
+
+function save(){
+
+localStorage.setItem("workData",JSON.stringify(data))
+
+render()
+
+}
+
+function deleteEntry(i){
+
+data.splice(i,1)
+
+save()
+
+}
+
+function editEntry(i){
+
+let start=prompt("Start time",data[i].start)
+let end=prompt("End time",data[i].end)
+
+data[i].start=start
+data[i].end=end
+data[i].hours=calcHours(start,end)
+
+save()
+
+}
+
+function render(){
+
+let list=document.getElementById("list")
+
+list.innerHTML=""
+
+let total=0
+
+data.forEach((d,i)=>{
+
+total+=d.hours
+
+list.innerHTML+=`
+<tr>
+<td>${d.date}</td>
+<td>${d.start} - ${d.end}</td>
+<td>${d.hours.toFixed(1)}</td>
+<td><button onclick="editEntry(${i})">Edit</button></td>
+<td><button onclick="deleteEntry(${i})">X</button></td>
+</tr>
+`
+
+})
+
+document.getElementById("total").innerText=total.toFixed(1)
+
+let remaining=target-total
+
+document.getElementById("remaining").innerText=remaining.toFixed(1)
+
+document.getElementById("bar").style.width=(total/target*100)+"%"
+
+renderChart()
+
+renderCalendar()
+
+}
+
+function calcSalary(){
+
+let rate=document.getElementById("rate").value
+
+let total=data.reduce((sum,d)=>sum+d.hours,0)
+
+let salary=rate*total
+
+document.getElementById("salary").innerText=
+"Estimated Salary: €"+salary.toFixed(2)
+
+}
+
+function renderChart(){
+
+let months={}
+
+data.forEach(d=>{
+
+let m=d.date.slice(0,7)
+
+months[m]=(months[m]||0)+d.hours
+
+})
+
+let labels=Object.keys(months)
+
+let values=Object.values(months)
+
+new Chart(document.getElementById("chart"),{
+
+type:"bar",
+
+data:{
+labels:labels,
+datasets:[{
+label:"Hours",
+data:values
+}]
+}
+
+})
+
+}
+
+function renderCalendar(){
+
+let cal=document.getElementById("calendar")
+
+cal.innerHTML=""
+
+for(let i=1;i<=31;i++){
+
+let hours=data
+.filter(d=>new Date(d.date).getDate()==i)
+.reduce((s,d)=>s+d.hours,0)
+
+cal.innerHTML+=`
+<div class="day">
+${i}<br>
+${hours.toFixed(1)}h
+</div>
+`
+
+}
+
+}
+
+render()
+
+</script>
+
+<script>
+
+if(Notification.permission!=="granted"){
+
+Notification.requestPermission()
+
+}
+
+setInterval(()=>{
+
+let now=new Date()
+
+if(now.getHours()==20){
+
+new Notification("Work Tracker Reminder",
+{body:"Don't forget to log your work hours today!"})
+
+}
+
+},60000)
+
+</script>
+
+</body>
+</html>
